@@ -10,12 +10,13 @@ import (
 )
 
 func TestNewClient(t *testing.T) {
-	t.Run("givenValidConfigThenReturnClient", func(t *testing.T) {
+	t.Run("given valid AppRole config then returns client", func(t *testing.T) {
 		cfg := Config{
 			VaultAddr:    testVaultAddr,
+			AppName:      testAppName,
+			AuthMethod:   AuthMethodAppRole,
 			RoleIDFile:   testRoleIDFile,
 			SecretIDFile: testSecretIDFile,
-			AppName:      testAppName,
 		}
 
 		client := NewClient(cfg)
@@ -23,10 +24,26 @@ func TestNewClient(t *testing.T) {
 		require.NotNil(t, client)
 		assert.Equal(t, cfg, client.config)
 	})
+
+	t.Run("given valid Kubernetes config then returns client", func(t *testing.T) {
+		cfg := Config{
+			VaultAddr:    testVaultAddr,
+			AppName:      testAppName,
+			AuthMethod:   AuthMethodKubernetes,
+			K8sRole:      testK8sRole,
+			K8sMountPath: defaultK8sMountPath,
+			SATokenPath:  defaultSATokenPath,
+		}
+
+		client := NewClient(cfg)
+
+		require.NotNil(t, client)
+		assert.Equal(t, AuthMethodKubernetes, client.config.AuthMethod)
+	})
 }
 
 func TestNewClientFromEnv(t *testing.T) {
-	t.Run("givenAllEnvVarsSetThenReturnClient", func(t *testing.T) {
+	t.Run("given AppRole env vars then returns client", func(t *testing.T) {
 		t.Setenv(EnvVaultAddr, testVaultAddr)
 		t.Setenv(EnvVaultRoleIDFile, testRoleIDFile)
 		t.Setenv(EnvVaultSecretIDFile, testSecretIDFile)
@@ -36,11 +53,22 @@ func TestNewClientFromEnv(t *testing.T) {
 
 		require.NoError(t, err)
 		require.NotNil(t, client)
+		assert.Equal(t, AuthMethodAppRole, client.config.AuthMethod)
 	})
 
-	t.Run("givenMissingEnvVarsThenReturnError", func(t *testing.T) {
-		os.Unsetenv(EnvVaultAddr)
+	t.Run("given K8s env vars then returns client", func(t *testing.T) {
+		t.Setenv(EnvVaultAddr, testVaultAddr)
+		t.Setenv(EnvVaultK8sRole, testK8sRole)
+		t.Setenv(EnvVaultAppName, testAppName)
 
+		client, err := NewClientFromEnv()
+
+		require.NoError(t, err)
+		require.NotNil(t, client)
+		assert.Equal(t, AuthMethodKubernetes, client.config.AuthMethod)
+	})
+
+	t.Run("given missing env vars then returns error", func(t *testing.T) {
 		client, err := NewClientFromEnv()
 
 		require.Error(t, err)
@@ -48,8 +76,77 @@ func TestNewClientFromEnv(t *testing.T) {
 	})
 }
 
+func TestAuthenticateUnsupportedMethod(t *testing.T) {
+	t.Run("given unsupported auth method then returns error", func(t *testing.T) {
+		client := NewClient(Config{
+			VaultAddr:  testVaultAddr,
+			AppName:    testAppName,
+			AuthMethod: "invalid",
+		})
+
+		err := client.Authenticate()
+
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "unsupported auth method")
+	})
+}
+
+func TestAuthenticateAppRoleFileErrors(t *testing.T) {
+	t.Run("given missing role_id file then returns error", func(t *testing.T) {
+		client := NewClient(Config{
+			VaultAddr:    testVaultAddr,
+			AppName:      testAppName,
+			AuthMethod:   AuthMethodAppRole,
+			RoleIDFile:   "/nonexistent/role_id",
+			SecretIDFile: "/nonexistent/secret_id",
+		})
+
+		err := client.Authenticate()
+
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "failed to read role_id")
+	})
+
+	t.Run("given missing secret_id file then returns error", func(t *testing.T) {
+		dir := t.TempDir()
+		roleIDPath := filepath.Join(dir, "role_id")
+		require.NoError(t, os.WriteFile(roleIDPath, []byte("test-role-id"), 0644))
+
+		client := NewClient(Config{
+			VaultAddr:    testVaultAddr,
+			AppName:      testAppName,
+			AuthMethod:   AuthMethodAppRole,
+			RoleIDFile:   roleIDPath,
+			SecretIDFile: "/nonexistent/secret_id",
+		})
+
+		err := client.Authenticate()
+
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "failed to read secret_id")
+	})
+}
+
+func TestAuthenticateKubernetesFileErrors(t *testing.T) {
+	t.Run("given missing SA token file then returns error", func(t *testing.T) {
+		client := NewClient(Config{
+			VaultAddr:    testVaultAddr,
+			AppName:      testAppName,
+			AuthMethod:   AuthMethodKubernetes,
+			K8sRole:      testK8sRole,
+			K8sMountPath: defaultK8sMountPath,
+			SATokenPath:  "/nonexistent/token",
+		})
+
+		err := client.Authenticate()
+
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "failed to read service account token")
+	})
+}
+
 func TestReadFileContent(t *testing.T) {
-	t.Run("givenValidFileThenReturnTrimmedContent", func(t *testing.T) {
+	t.Run("given valid file then returns trimmed content", func(t *testing.T) {
 		dir := t.TempDir()
 		path := filepath.Join(dir, "test_file")
 		require.NoError(t, os.WriteFile(path, []byte("  some-value  \n"), 0644))
@@ -60,7 +157,7 @@ func TestReadFileContent(t *testing.T) {
 		assert.Equal(t, "some-value", content)
 	})
 
-	t.Run("givenNonExistentFileThenReturnError", func(t *testing.T) {
+	t.Run("given nonexistent file then returns error", func(t *testing.T) {
 		_, err := readFileContent("/nonexistent/path")
 
 		require.Error(t, err)
@@ -68,12 +165,11 @@ func TestReadFileContent(t *testing.T) {
 }
 
 func TestResolveEnvsWithoutAuth(t *testing.T) {
-	t.Run("givenNotAuthenticatedThenReturnError", func(t *testing.T) {
+	t.Run("given not authenticated then returns error", func(t *testing.T) {
 		client := NewClient(Config{
-			VaultAddr:    testVaultAddr,
-			RoleIDFile:   "/tmp/role_id",
-			SecretIDFile: "/tmp/secret_id",
-			AppName:      testAppName,
+			VaultAddr:  testVaultAddr,
+			AppName:    testAppName,
+			AuthMethod: AuthMethodAppRole,
 		})
 
 		_, err := client.ResolveEnvs()

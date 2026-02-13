@@ -28,8 +28,19 @@ func NewClientFromEnv() (*Client, error) {
 	return NewClient(cfg), nil
 }
 
-// Authenticate performs AppRole login against Vault and stores the resulting token.
+// Authenticate performs login against Vault using the configured auth method and stores the resulting token.
 func (c *Client) Authenticate() error {
+	switch c.config.AuthMethod {
+	case AuthMethodKubernetes:
+		return c.authenticateKubernetes()
+	case AuthMethodAppRole:
+		return c.authenticateAppRole()
+	default:
+		return fmt.Errorf("unsupported auth method: %s", c.config.AuthMethod)
+	}
+}
+
+func (c *Client) authenticateAppRole() error {
 	roleID, err := readFileContent(c.config.RoleIDFile)
 	if err != nil {
 		return fmt.Errorf("failed to read role_id from %s: %w", c.config.RoleIDFile, err)
@@ -55,6 +66,34 @@ func (c *Client) Authenticate() error {
 
 	if resp == nil || resp.Auth == nil {
 		return fmt.Errorf("vault approle login returned empty auth response")
+	}
+
+	c.vaultToken = resp.Auth.ClientToken
+	return nil
+}
+
+func (c *Client) authenticateKubernetes() error {
+	jwt, err := readFileContent(c.config.SATokenPath)
+	if err != nil {
+		return fmt.Errorf("failed to read service account token from %s: %w", c.config.SATokenPath, err)
+	}
+
+	vaultClient, err := api.NewClient(&api.Config{Address: c.config.VaultAddr})
+	if err != nil {
+		return fmt.Errorf("failed to create vault client: %w", err)
+	}
+
+	loginPath := fmt.Sprintf("%s/login", c.config.K8sMountPath)
+	resp, err := vaultClient.Logical().Write(loginPath, map[string]interface{}{
+		"role": c.config.K8sRole,
+		"jwt":  jwt,
+	})
+	if err != nil {
+		return fmt.Errorf("vault kubernetes login failed: %w", err)
+	}
+
+	if resp == nil || resp.Auth == nil {
+		return fmt.Errorf("vault kubernetes login returned empty auth response")
 	}
 
 	c.vaultToken = resp.Auth.ClientToken
