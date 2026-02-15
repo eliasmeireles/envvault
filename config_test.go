@@ -1,6 +1,7 @@
 package envvault
 
 import (
+	"os"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -125,9 +126,24 @@ func TestConfigFromEnvValidation(t *testing.T) {
 		assert.Contains(t, err.Error(), EnvVaultAppName)
 	})
 
+	t.Run("given no auth env vars but $HOME/.vault-token exists then uses token method", func(t *testing.T) {
+		tmpHome := t.TempDir()
+		require.NoError(t, os.WriteFile(tmpHome+"/.vault-token", []byte("s.test-token"), 0600))
+		t.Setenv("HOME", tmpHome)
+		t.Setenv(EnvVaultAddr, testVaultAddr)
+		t.Setenv(EnvVaultAppName, testAppName)
+
+		cfg, err := ConfigFromEnv()
+
+		require.NoError(t, err)
+		assert.Equal(t, AuthMethodToken, cfg.AuthMethod)
+	})
+
 	t.Run("given no auth env vars then returns error", func(t *testing.T) {
 		t.Setenv(EnvVaultAddr, testVaultAddr)
 		t.Setenv(EnvVaultAppName, testAppName)
+		// Override HOME so $HOME/.vault-token fallback doesn't kick in
+		t.Setenv("HOME", t.TempDir())
 
 		_, err := ConfigFromEnv()
 

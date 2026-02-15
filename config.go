@@ -3,17 +3,21 @@ package envvault
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 )
 
 // AuthMethod represents the Vault authentication method.
 type AuthMethod string
 
 const (
-	// AuthMethodAppRole uses Vault AppRole authentication with role_id and secret_id files.
+	// AuthMethodAppRole uses Vault AppRole authentication with role_id and secret_id (inline or from files).
 	AuthMethodAppRole AuthMethod = "approle"
 
 	// AuthMethodKubernetes uses Vault Kubernetes authentication with a ServiceAccount JWT token.
 	AuthMethodKubernetes AuthMethod = "kubernetes"
+
+	// AuthMethodToken uses a pre-existing Vault token directly (no login required).
+	AuthMethodToken AuthMethod = "token"
 )
 
 const (
@@ -23,6 +27,7 @@ const (
 
 	defaultSATokenPath  = "/var/run/secrets/kubernetes.io/serviceaccount/token"
 	defaultK8sMountPath = "auth/kubernetes"
+	defaultVaultTokenFile = ".vault-token"
 
 	// EnvVaultAddr is the environment variable for the Vault server address.
 	EnvVaultAddr = "VAULT_ADDR"
@@ -39,6 +44,12 @@ const (
 	// EnvVaultSecretIDFile is the environment variable for the path to the file containing the AppRole secret ID.
 	EnvVaultSecretIDFile = "VAULT_SECRET_ID_FILE"
 
+	// EnvVaultRoleID is the environment variable for the AppRole role ID value (inline, no file).
+	EnvVaultRoleID = "VAULT_ROLE_ID"
+
+	// EnvVaultSecretID is the environment variable for the AppRole secret ID value (inline, no file).
+	EnvVaultSecretID = "VAULT_SECRET_ID"
+
 	// EnvVaultK8sRole is the environment variable for the Vault Kubernetes auth role name.
 	EnvVaultK8sRole = "VAULT_K8S_ROLE"
 
@@ -47,7 +58,19 @@ const (
 
 	// EnvVaultSATokenPath is the environment variable for the ServiceAccount token file path.
 	EnvVaultSATokenPath = "VAULT_SA_TOKEN_PATH"
+
+	// EnvVaultToken is the environment variable for a direct Vault token.
+	EnvVaultToken = "VAULT_TOKEN"
 )
+
+// HomeVaultTokenPath returns the path to $HOME/.vault-token, or empty if HOME is not set.
+func HomeVaultTokenPath() string {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return ""
+	}
+	return filepath.Join(home, defaultVaultTokenFile)
+}
 
 // Config holds the configuration needed to connect to Vault and retrieve secrets.
 type Config struct {
@@ -55,9 +78,13 @@ type Config struct {
 	AppName    string
 	AuthMethod AuthMethod
 
-	// AppRole fields
+	// AppRole fields (file-based)
 	RoleIDFile   string
 	SecretIDFile string
+
+	// AppRole fields (inline values — take precedence over files)
+	RoleID   string
+	SecretID string
 
 	// Kubernetes fields
 	K8sRole      string
@@ -89,47 +116,95 @@ func ConfigFromEnv() (Config, error) {
 		AuthMethod: method,
 	}
 
-	switch method {
-	case AuthMethodKubernetes:
-		if err := cfg.loadKubernetesConfig(); err != nil {
-			return Config{}, err
-		}
-	case AuthMethodAppRole:
-		if err := cfg.loadAppRoleConfig(); err != nil {
-			return Config{}, err
-		}
-	default:
-		return Config{}, fmt.Errorf(
-			"unable to detect auth method: set %s or %s",
-			EnvVaultK8sRole, EnvVaultRoleIDFile,
-		)
+	if err := cfg.loadAuthConfig(method); err != nil {
+		return Config{}, err
 	}
 
 	return cfg, nil
+}
+
+// ConfigFromEnvForReadOnly creates a Config by reading environment variables without requiring VAULT_APP_NAME.
+// This is useful when you only need to read secrets from a custom path using ReadSecret/ReadSecretField,
+// and don't need the ResolveEnvs functionality which depends on VAULT_APP_NAME.
+func ConfigFromEnvForReadOnly() (Config, error) {
+	addr := os.Getenv(EnvVaultAddr)
+	if addr == "" {
+		return Config{}, fmt.Errorf(errRequiredFmt, EnvVaultAddr)
+	}
+
+	method := detectAuthMethod()
+
+	cfg := Config{
+		VaultAddr:  addr,
+		AppName:    os.Getenv(EnvVaultAppName),
+		AuthMethod: method,
+	}
+
+	if err := cfg.loadAuthConfig(method); err != nil {
+		return Config{}, err
+	}
+
+	return cfg, nil
+}
+
+func (c *Config) loadAuthConfig(method AuthMethod) error {
+	switch method {
+	case AuthMethodToken:
+		// No additional config needed; token is read from env at auth time
+		return nil
+	case AuthMethodKubernetes:
+		return c.loadKubernetesConfig()
+	case AuthMethodAppRole:
+		return c.loadAppRoleConfig()
+	default:
+		return fmt.Errorf(
+			"unable to detect auth method: set %s, %s, or %s",
+			EnvVaultToken, EnvVaultK8sRole, EnvVaultRoleIDFile,
+		)
+	}
 }
 
 func detectAuthMethod() AuthMethod {
 	if explicit := os.Getenv(EnvVaultAuthMethod); explicit != "" {
 		return AuthMethod(explicit)
 	}
+	if os.Getenv(EnvVaultToken) != "" {
+		return AuthMethodToken
+	}
 	if os.Getenv(EnvVaultK8sRole) != "" {
 		return AuthMethodKubernetes
 	}
-	if os.Getenv(EnvVaultRoleIDFile) != "" {
+	if os.Getenv(EnvVaultRoleIDFile) != "" || os.Getenv(EnvVaultRoleID) != "" {
 		return AuthMethodAppRole
+	}
+	// Fallback: check $HOME/.vault-token file
+	if homeTokenPath := HomeVaultTokenPath(); homeTokenPath != "" {
+		if _, err := os.Stat(homeTokenPath); err == nil {
+			return AuthMethodToken
+		}
 	}
 	return ""
 }
 
 func (c *Config) loadAppRoleConfig() error {
-	c.RoleIDFile = os.Getenv(EnvVaultRoleIDFile)
-	if c.RoleIDFile == "" {
-		return fmt.Errorf(errRequiredFmt, EnvVaultRoleIDFile)
+	// Inline values take precedence over file paths
+	c.RoleID = os.Getenv(EnvVaultRoleID)
+	c.SecretID = os.Getenv(EnvVaultSecretID)
+
+	if c.RoleID != "" && c.SecretID != "" {
+		return nil
 	}
 
+	// Fall back to file-based config
+	c.RoleIDFile = os.Getenv(EnvVaultRoleIDFile)
 	c.SecretIDFile = os.Getenv(EnvVaultSecretIDFile)
-	if c.SecretIDFile == "" {
-		return fmt.Errorf(errRequiredFmt, EnvVaultSecretIDFile)
+
+	if c.RoleID == "" && c.RoleIDFile == "" {
+		return fmt.Errorf("one of %s or %s is required", EnvVaultRoleID, EnvVaultRoleIDFile)
+	}
+
+	if c.SecretID == "" && c.SecretIDFile == "" {
+		return fmt.Errorf("one of %s or %s is required", EnvVaultSecretID, EnvVaultSecretIDFile)
 	}
 
 	return nil
