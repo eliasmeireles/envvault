@@ -1,17 +1,22 @@
 package vault
 
-import "testing"
+import (
+	"errors"
+	"testing"
+
+	"github.com/eliasmeireles/envvault"
+)
 
 func TestPermissionPresets(t *testing.T) {
 	t.Run("FullPermission grants all", func(t *testing.T) {
-		p := FullPermission()
+		p := envvault.FullPermission()
 		if !p.Read || !p.Write || !p.Delete {
 			t.Errorf("FullPermission should grant all, got %+v", p)
 		}
 	})
 
 	t.Run("ReadOnlyPermission grants only read", func(t *testing.T) {
-		p := ReadOnlyPermission()
+		p := envvault.ReadOnlyPermission()
 		if !p.Read {
 			t.Error("ReadOnlyPermission should grant read")
 		}
@@ -25,7 +30,7 @@ func TestPermissionPresets(t *testing.T) {
 }
 
 func TestReadOnlyDeniesAllWrites(t *testing.T) {
-	m := mustNew(t, ReadOnlyPermission())
+	m := mustNew(t, envvault.ReadOnlyPermission())
 	data := map[string]interface{}{"k": "v"}
 
 	t.Run("WriteSecret denied", func(t *testing.T) {
@@ -58,7 +63,7 @@ func TestReadOnlyDeniesAllWrites(t *testing.T) {
 }
 
 func TestReadOnlyAllowsReads(t *testing.T) {
-	m := mustNew(t, ReadOnlyPermission())
+	m := mustNew(t, envvault.ReadOnlyPermission())
 
 	t.Run("ReadSecret allowed", func(t *testing.T) {
 		_, err := m.ReadSecret("any/path")
@@ -72,7 +77,7 @@ func TestReadOnlyAllowsReads(t *testing.T) {
 		_, err := m.GetPolicy("nonexistent")
 		requireError(t, err)
 		// Should be "not found", not "permission denied"
-		if err == ErrPermissionDenied {
+		if errors.Is(err, envvault.ErrPermissionDenied) {
 			t.Error("expected not-found error, not permission denied")
 		}
 	})
@@ -87,7 +92,7 @@ func TestReadOnlyAllowsReads(t *testing.T) {
 	t.Run("Read returns not found not permission denied", func(t *testing.T) {
 		_, err := m.Read("nonexistent")
 		requireError(t, err)
-		if err == ErrPermissionDenied {
+		if errors.Is(err, envvault.ErrPermissionDenied) {
 			t.Error("expected not-found error, not permission denied")
 		}
 	})
@@ -98,7 +103,7 @@ func TestReadOnlyAllowsReads(t *testing.T) {
 }
 
 func TestNoReadPermissionDeniesReads(t *testing.T) {
-	m := mustNew(t, Permission{Read: false, Write: true, Delete: true})
+	m := mustNew(t, envvault.Permission{Read: false, Write: true, Delete: true})
 
 	t.Run("ReadSecret denied", func(t *testing.T) {
 		_, err := m.ReadSecret("p")
@@ -131,7 +136,7 @@ func TestNoReadPermissionDeniesReads(t *testing.T) {
 }
 
 func TestWriteNoDeletePermission(t *testing.T) {
-	m := mustNew(t, Permission{Read: true, Write: true, Delete: false})
+	m := mustNew(t, envvault.Permission{Read: true, Write: true, Delete: false})
 
 	t.Run("write operations succeed", func(t *testing.T) {
 		requireNoError(t, m.WriteSecret(testSecretPath, map[string]interface{}{"k": "v"}))

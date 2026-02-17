@@ -5,13 +5,15 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/eliasmeireles/envvault"
 )
 
 func TestPersistenceSaveAndLoad(t *testing.T) {
 	dataDir := filepath.Join(t.TempDir(), ".out", "mock", "vault")
 
 	t.Run("write operations persist to JSON file", func(t *testing.T) {
-		m := mustNew(t, FullPermission(), WithDataDir(dataDir))
+		m := mustNew(t, envvault.FullPermission(), WithDataDir(dataDir))
 
 		requireNoError(t, m.WriteSecret(testSecretPath, map[string]interface{}{"DB_HOST": "localhost"}))
 		requireNoError(t, m.PutPolicy(testPolicyName, testPolicyRules))
@@ -26,7 +28,7 @@ func TestPersistenceSaveAndLoad(t *testing.T) {
 	})
 
 	t.Run("new instance loads persisted state", func(t *testing.T) {
-		m := mustNew(t, FullPermission(), WithDataDir(dataDir))
+		m := mustNew(t, envvault.FullPermission(), WithDataDir(dataDir))
 
 		data, err := m.ReadSecret(testSecretPath)
 		requireNoError(t, err)
@@ -55,7 +57,7 @@ func TestPersistenceSaveAndLoad(t *testing.T) {
 	})
 
 	t.Run("delete operations persist correctly", func(t *testing.T) {
-		m := mustNew(t, FullPermission(), WithDataDir(dataDir))
+		m := mustNew(t, envvault.FullPermission(), WithDataDir(dataDir))
 
 		requireNoError(t, m.DeletePolicy(testPolicyName))
 		requireNoError(t, m.DisableAuth(testAuthPath))
@@ -63,7 +65,7 @@ func TestPersistenceSaveAndLoad(t *testing.T) {
 		requireNoError(t, m.Delete(testRolePath))
 
 		// Reload and verify deletions persisted
-		m2 := mustNew(t, FullPermission(), WithDataDir(dataDir))
+		m2 := mustNew(t, envvault.FullPermission(), WithDataDir(dataDir))
 
 		_, err := m2.GetPolicy(testPolicyName)
 		requireError(t, err)
@@ -85,7 +87,7 @@ func TestPersistenceSaveAndLoad(t *testing.T) {
 
 func TestPersistenceReset(t *testing.T) {
 	dataDir := filepath.Join(t.TempDir(), ".out", "mock", "vault")
-	m := mustNew(t, FullPermission(), WithDataDir(dataDir))
+	m := mustNew(t, envvault.FullPermission(), WithDataDir(dataDir))
 
 	requireNoError(t, m.WriteSecret(testSecretPath, map[string]interface{}{"k": "v"}))
 	requireNoError(t, m.PutPolicy("pol", "rules"))
@@ -98,7 +100,7 @@ func TestPersistenceReset(t *testing.T) {
 	}
 
 	// New instance should start fresh
-	m2 := mustNew(t, FullPermission(), WithDataDir(dataDir))
+	m2 := mustNew(t, envvault.FullPermission(), WithDataDir(dataDir))
 	data, _ := m2.ReadSecret(testSecretPath)
 	if data != nil {
 		t.Error("expected empty state after reset")
@@ -110,7 +112,7 @@ func TestPersistenceReset(t *testing.T) {
 }
 
 func TestPersistenceDisabledByDefault(t *testing.T) {
-	m := mustNew(t, FullPermission())
+	m := mustNew(t, envvault.FullPermission())
 
 	requireNoError(t, m.WriteSecret(testSecretPath, map[string]interface{}{"k": "v"}))
 
@@ -126,7 +128,7 @@ func TestPersistenceCorruptedFile(t *testing.T) {
 	stateFile := filepath.Join(dataDir, stateFileName)
 	requireNoError(t, os.WriteFile(stateFile, []byte("not valid json{{{"), 0o644))
 
-	_, err := New(FullPermission(), WithDataDir(dataDir))
+	_, err := New(envvault.FullPermission(), WithDataDir(dataDir))
 	if err == nil {
 		t.Fatal("expected error when loading corrupted state file")
 	}
@@ -140,7 +142,7 @@ func TestPersistenceEmptyJSONFile(t *testing.T) {
 	stateFile := filepath.Join(dataDir, stateFileName)
 	requireNoError(t, os.WriteFile(stateFile, []byte(`{}`), 0o644))
 
-	m := mustNew(t, FullPermission(), WithDataDir(dataDir))
+	m := mustNew(t, envvault.FullPermission(), WithDataDir(dataDir))
 
 	// All maps should be initialized, not nil
 	data, err := m.ReadSecret("any")
@@ -172,7 +174,7 @@ func TestPersistenceNullFieldsInJSON(t *testing.T) {
 	stateFile := filepath.Join(dataDir, stateFileName)
 	requireNoError(t, os.WriteFile(stateFile, []byte(state), 0o644))
 
-	m := mustNew(t, FullPermission(), WithDataDir(dataDir))
+	m := mustNew(t, envvault.FullPermission(), WithDataDir(dataDir))
 
 	// All operations should work without nil map panics
 	requireNoError(t, m.WriteSecret(testSecretPath, map[string]interface{}{"k": "v"}))
@@ -184,7 +186,7 @@ func TestPersistenceNullFieldsInJSON(t *testing.T) {
 
 func TestPersistenceFileFormat(t *testing.T) {
 	dataDir := filepath.Join(t.TempDir(), ".out", "mock", "vault")
-	m := mustNew(t, FullPermission(), WithDataDir(dataDir))
+	m := mustNew(t, envvault.FullPermission(), WithDataDir(dataDir))
 
 	requireNoError(t, m.WriteSecret(testSecretPath, map[string]interface{}{"KEY": "VALUE"}))
 
@@ -193,7 +195,7 @@ func TestPersistenceFileFormat(t *testing.T) {
 	requireNoError(t, err)
 
 	// Should be valid JSON
-	var parsed State
+	var parsed envvault.State
 	if err := json.Unmarshal(raw, &parsed); err != nil {
 		t.Fatalf("state.json is not valid JSON: %v", err)
 	}
@@ -215,7 +217,7 @@ func TestPersistenceFileFormat(t *testing.T) {
 
 func TestPersistenceResetOnEmptyDir(t *testing.T) {
 	dataDir := filepath.Join(t.TempDir(), ".out", "mock", "vault")
-	m := mustNew(t, FullPermission(), WithDataDir(dataDir))
+	m := mustNew(t, envvault.FullPermission(), WithDataDir(dataDir))
 
 	// Reset without any prior writes should not error
 	requireNoError(t, m.Reset())
@@ -223,14 +225,14 @@ func TestPersistenceResetOnEmptyDir(t *testing.T) {
 
 func TestPersistenceMultipleWritesPersistLatest(t *testing.T) {
 	dataDir := filepath.Join(t.TempDir(), ".out", "mock", "vault")
-	m := mustNew(t, FullPermission(), WithDataDir(dataDir))
+	m := mustNew(t, envvault.FullPermission(), WithDataDir(dataDir))
 
 	requireNoError(t, m.WriteSecret(testSecretPath, map[string]interface{}{"v": "1"}))
 	requireNoError(t, m.WriteSecret(testSecretPath, map[string]interface{}{"v": "2"}))
 	requireNoError(t, m.WriteSecret(testSecretPath, map[string]interface{}{"v": "3"}))
 
 	// Reload and verify only latest value
-	m2 := mustNew(t, FullPermission(), WithDataDir(dataDir))
+	m2 := mustNew(t, envvault.FullPermission(), WithDataDir(dataDir))
 	data, _ := m2.ReadSecret(testSecretPath)
 	assertMapValue(t, data, "v", "3")
 }

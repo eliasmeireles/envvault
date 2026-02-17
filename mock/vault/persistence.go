@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/eliasmeireles/envvault"
 )
 
 const (
@@ -31,7 +33,7 @@ func (p *persistence) enabled() bool {
 
 // load reads the state from the JSON file on disk.
 // Returns a fresh empty state if the file does not exist.
-func (p *persistence) load() (*State, error) {
+func (p *persistence) load() (*envvault.State, error) {
 	if !p.enabled() {
 		return newState(), nil
 	}
@@ -46,7 +48,7 @@ func (p *persistence) load() (*State, error) {
 		return nil, fmt.Errorf("read mock state file %q: %w", filePath, err)
 	}
 
-	var s State
+	var s envvault.State
 	if err := json.Unmarshal(data, &s); err != nil {
 		return nil, fmt.Errorf("parse mock state file %q: %w", filePath, err)
 	}
@@ -59,10 +61,10 @@ func (p *persistence) load() (*State, error) {
 		s.Policies = make(map[string]string)
 	}
 	if s.Auths == nil {
-		s.Auths = make(map[string]AuthMount)
+		s.Auths = make(map[string]envvault.AuthMount)
 	}
 	if s.Engines == nil {
-		s.Engines = make(map[string]EngineMount)
+		s.Engines = make(map[string]envvault.EngineMount)
 	}
 	if s.Logical == nil {
 		s.Logical = make(map[string]map[string]interface{})
@@ -72,7 +74,7 @@ func (p *persistence) load() (*State, error) {
 }
 
 // save writes the current state to the JSON file on disk.
-func (p *persistence) save(s *State) error {
+func (p *persistence) save(s *envvault.State) error {
 	if !p.enabled() {
 		return nil
 	}

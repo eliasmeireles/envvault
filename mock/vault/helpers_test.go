@@ -3,6 +3,8 @@ package vault
 import (
 	"errors"
 	"testing"
+
+	"github.com/eliasmeireles/envvault"
 )
 
 // ---------- Shared test constants ----------
@@ -21,7 +23,7 @@ const (
 // ---------- Test helpers ----------
 
 // mustNew creates a MockVault or fails the test.
-func mustNew(t *testing.T, perm Permission, opts ...Option) *MockVault {
+func mustNew(t *testing.T, perm envvault.Permission, opts ...Option) *MockVault {
 	t.Helper()
 	m, err := New(perm, opts...)
 	if err != nil {
@@ -52,7 +54,7 @@ func requirePermissionDenied(t *testing.T, err error) {
 	if err == nil {
 		t.Fatal("expected permission denied error, got nil")
 	}
-	if !errors.Is(err, ErrPermissionDenied) {
+	if !errors.Is(err, envvault.ErrPermissionDenied) {
 		t.Errorf("expected ErrPermissionDenied, got: %v", err)
 	}
 }

@@ -5,13 +5,15 @@ import (
 	"os"
 	"sync"
 	"testing"
+
+	"github.com/eliasmeireles/envvault"
 )
 
 // TestFullLifecycleAllResources simulates a real Vault admin session:
 // mount engines → enable auth → create policies → create roles → write secrets.
 // Then verifies everything, then tears down in reverse order.
 func TestFullLifecycleAllResources(t *testing.T) {
-	m := mustNew(t, FullPermission())
+	m := mustNew(t, envvault.FullPermission())
 
 	// --- Setup phase ---
 	requireNoError(t, m.MountEngine("secret", "kv", "KV v2", map[string]string{"version": "2"}))
@@ -101,12 +103,12 @@ func TestMustNewPanicsOnError(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Try to use the file path as a directory — state.json inside a file path will fail
-	MustNew(FullPermission(), WithDataDir(tmpFile+"/nested"))
+	MustNew(envvault.FullPermission(), WithDataDir(tmpFile+"/nested"))
 }
 
 // TestResetClearsAllResourceTypes verifies Reset clears every resource type.
 func TestResetClearsAllResourceTypes(t *testing.T) {
-	m := mustNew(t, FullPermission())
+	m := mustNew(t, envvault.FullPermission())
 
 	requireNoError(t, m.WriteSecret(testSecretPath, map[string]interface{}{"k": "v"}))
 	requireNoError(t, m.PutPolicy(testPolicyName, testPolicyRules))
@@ -136,7 +138,7 @@ func TestResetClearsAllResourceTypes(t *testing.T) {
 
 // TestConcurrentAccess verifies thread safety under concurrent read/write load.
 func TestConcurrentAccess(t *testing.T) {
-	m := mustNew(t, FullPermission())
+	m := mustNew(t, envvault.FullPermission())
 
 	const goroutines = 50
 	var wg sync.WaitGroup
@@ -170,7 +172,7 @@ func TestConcurrentAccess(t *testing.T) {
 
 // TestConcurrentMixedOperations tests concurrent operations across different resource types.
 func TestConcurrentMixedOperations(t *testing.T) {
-	m := mustNew(t, FullPermission())
+	m := mustNew(t, envvault.FullPermission())
 
 	var wg sync.WaitGroup
 	wg.Add(4)
@@ -222,7 +224,7 @@ func TestConcurrentMixedOperations(t *testing.T) {
 
 // TestConcurrentReadsDuringWrites verifies reads don't panic during concurrent writes.
 func TestConcurrentReadsDuringWrites(t *testing.T) {
-	m := mustNew(t, FullPermission())
+	m := mustNew(t, envvault.FullPermission())
 
 	requireNoError(t, m.WriteSecret(testSecretPath, map[string]interface{}{"initial": "value"}))
 

@@ -3,11 +3,13 @@ package vault
 import (
 	"sort"
 	"testing"
+
+	"github.com/eliasmeireles/envvault"
 )
 
 func TestLogicalWriter(t *testing.T) {
 	t.Run("write and read data", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.Write(testRolePath, map[string]interface{}{
 			"policies": testPolicyName,
@@ -21,7 +23,7 @@ func TestLogicalWriter(t *testing.T) {
 	})
 
 	t.Run("write overwrites existing data", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.Write(testRolePath, map[string]interface{}{"v": "1"}))
 		requireNoError(t, m.Write(testRolePath, map[string]interface{}{"v": "2"}))
@@ -31,14 +33,14 @@ func TestLogicalWriter(t *testing.T) {
 	})
 
 	t.Run("read nonexistent path returns error", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		_, err := m.Read("nonexistent/path")
 		requireError(t, err)
 	})
 
 	t.Run("read returns copy isolation", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.Write(testRolePath, map[string]interface{}{"k": "original"}))
 
@@ -50,7 +52,7 @@ func TestLogicalWriter(t *testing.T) {
 	})
 
 	t.Run("write returns copy isolation", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		original := map[string]interface{}{"k": "original"}
 		requireNoError(t, m.Write(testRolePath, original))
@@ -61,7 +63,7 @@ func TestLogicalWriter(t *testing.T) {
 	})
 
 	t.Run("delete removes data", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.Write(testRolePath, map[string]interface{}{"k": "v"}))
 		requireNoError(t, m.Delete(testRolePath))
@@ -71,14 +73,14 @@ func TestLogicalWriter(t *testing.T) {
 	})
 
 	t.Run("delete nonexistent path returns error", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		err := m.Delete("nonexistent")
 		requireError(t, err)
 	})
 
 	t.Run("delete does not affect other paths", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.Write("path/a", map[string]interface{}{"a": "1"}))
 		requireNoError(t, m.Write("path/b", map[string]interface{}{"b": "2"}))
@@ -89,7 +91,7 @@ func TestLogicalWriter(t *testing.T) {
 	})
 
 	t.Run("list returns keys matching prefix", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.Write("auth/k8s/role/ci", map[string]interface{}{"p": "1"}))
 		requireNoError(t, m.Write("auth/k8s/role/admin", map[string]interface{}{"p": "2"}))
@@ -113,7 +115,7 @@ func TestLogicalWriter(t *testing.T) {
 	})
 
 	t.Run("list with no matches returns nil", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		keys, err := m.List("nonexistent/prefix/")
 		requireNoError(t, err)
@@ -123,7 +125,7 @@ func TestLogicalWriter(t *testing.T) {
 	})
 
 	t.Run("list does not match exact path", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.Write("auth/k8s/role/ci", map[string]interface{}{"p": "1"}))
 
@@ -136,7 +138,7 @@ func TestLogicalWriter(t *testing.T) {
 	})
 
 	t.Run("multiple paths are independent", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.Write("path/a", map[string]interface{}{"env": "prod"}))
 		requireNoError(t, m.Write("path/b", map[string]interface{}{"env": "staging"}))
@@ -148,7 +150,7 @@ func TestLogicalWriter(t *testing.T) {
 	})
 
 	t.Run("GetLogical returns internal state for assertions", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.Write(testRolePath, map[string]interface{}{"k": "v"}))
 
@@ -159,7 +161,7 @@ func TestLogicalWriter(t *testing.T) {
 	})
 
 	t.Run("GetLogical returns nil for nonexistent path", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		if m.GetLogical("nonexistent") != nil {
 			t.Error("expected nil for nonexistent path")

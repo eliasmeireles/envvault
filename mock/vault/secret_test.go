@@ -1,10 +1,14 @@
 package vault
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/eliasmeireles/envvault"
+)
 
 func TestSecretReadWriter(t *testing.T) {
 	t.Run("write and read secret", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.WriteSecret(testSecretPath, map[string]interface{}{
 			"DB_HOST": "localhost",
@@ -18,7 +22,7 @@ func TestSecretReadWriter(t *testing.T) {
 	})
 
 	t.Run("overwrite replaces entire secret", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.WriteSecret(testSecretPath, map[string]interface{}{
 			"KEY_A": "val-a",
@@ -37,7 +41,7 @@ func TestSecretReadWriter(t *testing.T) {
 	})
 
 	t.Run("read nonexistent path returns nil without error", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		data, err := m.ReadSecret("secret/data/nonexistent")
 		requireNoError(t, err)
@@ -47,7 +51,7 @@ func TestSecretReadWriter(t *testing.T) {
 	})
 
 	t.Run("write returns copy isolation", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		original := map[string]interface{}{"KEY": "original"}
 		requireNoError(t, m.WriteSecret(testSecretPath, original))
@@ -61,7 +65,7 @@ func TestSecretReadWriter(t *testing.T) {
 	})
 
 	t.Run("read returns copy isolation", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.WriteSecret(testSecretPath, map[string]interface{}{"KEY": "original"}))
 
@@ -73,7 +77,7 @@ func TestSecretReadWriter(t *testing.T) {
 	})
 
 	t.Run("multiple paths are independent", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.WriteSecret("secret/data/app1", map[string]interface{}{"ENV": "prod"}))
 		requireNoError(t, m.WriteSecret("secret/data/app2", map[string]interface{}{"ENV": "staging"}))
@@ -85,7 +89,7 @@ func TestSecretReadWriter(t *testing.T) {
 	})
 
 	t.Run("write empty map is valid", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.WriteSecret(testSecretPath, map[string]interface{}{}))
 
@@ -100,7 +104,7 @@ func TestSecretReadWriter(t *testing.T) {
 	})
 
 	t.Run("GetSecrets returns internal state for assertions", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.WriteSecret(testSecretPath, map[string]interface{}{"K": "V"}))
 
@@ -111,7 +115,7 @@ func TestSecretReadWriter(t *testing.T) {
 	})
 
 	t.Run("GetSecrets returns nil for nonexistent path", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		if m.GetSecrets("nonexistent") != nil {
 			t.Error("expected nil for nonexistent path")

@@ -1,10 +1,14 @@
 package vault
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/eliasmeireles/envvault"
+)
 
 func TestAuthManager(t *testing.T) {
 	t.Run("enable and list auth method", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.EnableAuth(testAuthPath, testAuthType, "K8s production"))
 
@@ -23,7 +27,7 @@ func TestAuthManager(t *testing.T) {
 	})
 
 	t.Run("enable duplicate path returns error", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.EnableAuth(testAuthPath, testAuthType, "first"))
 		err := m.EnableAuth(testAuthPath, testAuthType, "second")
@@ -31,7 +35,7 @@ func TestAuthManager(t *testing.T) {
 	})
 
 	t.Run("enable multiple auth methods at different paths", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.EnableAuth("k8s-prod", "kubernetes", "Prod"))
 		requireNoError(t, m.EnableAuth("k8s-staging", "kubernetes", "Staging"))
@@ -45,7 +49,7 @@ func TestAuthManager(t *testing.T) {
 	})
 
 	t.Run("disable auth method removes it", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.EnableAuth(testAuthPath, testAuthType, ""))
 		requireNoError(t, m.DisableAuth(testAuthPath))
@@ -58,14 +62,14 @@ func TestAuthManager(t *testing.T) {
 	})
 
 	t.Run("disable nonexistent auth returns error", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		err := m.DisableAuth("nonexistent")
 		requireError(t, err)
 	})
 
 	t.Run("disable does not affect other auth methods", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.EnableAuth("keep", "kubernetes", "Keep"))
 		requireNoError(t, m.EnableAuth("remove", "approle", "Remove"))
@@ -82,7 +86,7 @@ func TestAuthManager(t *testing.T) {
 	})
 
 	t.Run("list auth on empty vault returns empty map", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		auths, err := m.ListAuth()
 		requireNoError(t, err)
@@ -92,7 +96,7 @@ func TestAuthManager(t *testing.T) {
 	})
 
 	t.Run("re-enable after disable succeeds", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.EnableAuth(testAuthPath, testAuthType, "v1"))
 		requireNoError(t, m.DisableAuth(testAuthPath))
@@ -105,7 +109,7 @@ func TestAuthManager(t *testing.T) {
 	})
 
 	t.Run("GetAuths returns copy for assertions", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.EnableAuth("test", "userpass", "Users"))
 

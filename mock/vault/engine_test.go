@@ -1,10 +1,14 @@
 package vault
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/eliasmeireles/envvault"
+)
 
 func TestEngineManager(t *testing.T) {
 	t.Run("mount and list engine", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		opts := map[string]string{"version": "2"}
 		requireNoError(t, m.MountEngine(testEnginePath, testEngineType, "KV v2", opts))
@@ -27,7 +31,7 @@ func TestEngineManager(t *testing.T) {
 	})
 
 	t.Run("mount with nil options", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.MountEngine("transit", "transit", "Encryption", nil))
 
@@ -38,7 +42,7 @@ func TestEngineManager(t *testing.T) {
 	})
 
 	t.Run("mount duplicate path returns error", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.MountEngine(testEnginePath, testEngineType, "", nil))
 		err := m.MountEngine(testEnginePath, "pki", "", nil)
@@ -46,7 +50,7 @@ func TestEngineManager(t *testing.T) {
 	})
 
 	t.Run("mount multiple engines at different paths", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.MountEngine("kv", "kv", "", nil))
 		requireNoError(t, m.MountEngine("pki", "pki", "", nil))
@@ -60,7 +64,7 @@ func TestEngineManager(t *testing.T) {
 	})
 
 	t.Run("unmount engine removes it", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.MountEngine(testEnginePath, testEngineType, "", nil))
 		requireNoError(t, m.UnmountEngine(testEnginePath))
@@ -73,14 +77,14 @@ func TestEngineManager(t *testing.T) {
 	})
 
 	t.Run("unmount nonexistent engine returns error", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		err := m.UnmountEngine("nonexistent")
 		requireError(t, err)
 	})
 
 	t.Run("unmount does not affect other engines", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.MountEngine("keep", "kv", "", nil))
 		requireNoError(t, m.MountEngine("remove", "pki", "", nil))
@@ -96,7 +100,7 @@ func TestEngineManager(t *testing.T) {
 	})
 
 	t.Run("list engines on empty vault returns empty map", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		engines, err := m.ListEngines()
 		requireNoError(t, err)
@@ -106,7 +110,7 @@ func TestEngineManager(t *testing.T) {
 	})
 
 	t.Run("re-mount after unmount succeeds", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.MountEngine(testEnginePath, "kv", "", nil))
 		requireNoError(t, m.UnmountEngine(testEnginePath))
@@ -119,7 +123,7 @@ func TestEngineManager(t *testing.T) {
 	})
 
 	t.Run("GetEngines returns copy for assertions", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.MountEngine("test", "kv", "Test", map[string]string{"version": "1"}))
 

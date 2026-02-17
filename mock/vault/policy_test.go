@@ -1,10 +1,14 @@
 package vault
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/eliasmeireles/envvault"
+)
 
 func TestPolicyManager(t *testing.T) {
 	t.Run("put and get policy", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.PutPolicy(testPolicyName, testPolicyRules))
 
@@ -16,7 +20,7 @@ func TestPolicyManager(t *testing.T) {
 	})
 
 	t.Run("put overwrites existing policy", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.PutPolicy(testPolicyName, "old rules"))
 		requireNoError(t, m.PutPolicy(testPolicyName, "new rules"))
@@ -29,14 +33,14 @@ func TestPolicyManager(t *testing.T) {
 	})
 
 	t.Run("get nonexistent policy returns error", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		_, err := m.GetPolicy("nonexistent")
 		requireError(t, err)
 	})
 
 	t.Run("list policies returns all names", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.PutPolicy("pol-a", "rules-a"))
 		requireNoError(t, m.PutPolicy("pol-b", "rules-b"))
@@ -60,7 +64,7 @@ func TestPolicyManager(t *testing.T) {
 	})
 
 	t.Run("list policies on empty vault returns empty slice", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		names, err := m.ListPolicies()
 		requireNoError(t, err)
@@ -70,7 +74,7 @@ func TestPolicyManager(t *testing.T) {
 	})
 
 	t.Run("delete policy removes it", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.PutPolicy(testPolicyName, testPolicyRules))
 		requireNoError(t, m.DeletePolicy(testPolicyName))
@@ -80,14 +84,14 @@ func TestPolicyManager(t *testing.T) {
 	})
 
 	t.Run("delete nonexistent policy returns error", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		err := m.DeletePolicy("nonexistent")
 		requireError(t, err)
 	})
 
 	t.Run("delete does not affect other policies", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.PutPolicy("keep", "keep-rules"))
 		requireNoError(t, m.PutPolicy("remove", "remove-rules"))
@@ -101,7 +105,7 @@ func TestPolicyManager(t *testing.T) {
 	})
 
 	t.Run("GetPolicies returns all stored policies", func(t *testing.T) {
-		m := mustNew(t, FullPermission())
+		m := mustNew(t, envvault.FullPermission())
 
 		requireNoError(t, m.PutPolicy("a", "rules-a"))
 		requireNoError(t, m.PutPolicy("b", "rules-b"))
