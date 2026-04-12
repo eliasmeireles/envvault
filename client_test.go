@@ -178,3 +178,47 @@ func TestResolveEnvsWithoutAuth(t *testing.T) {
 		assert.Contains(t, err.Error(), "not authenticated")
 	})
 }
+
+func TestResolveSecretPath(t *testing.T) {
+	t.Run("given argument path then uses it", func(t *testing.T) {
+		client := NewClient(Config{AppName: testAppName})
+
+		path := client.resolveSecretPath("custom/path/to/secrets")
+
+		assert.Equal(t, "custom/path/to/secrets", path)
+	})
+
+	t.Run("given VAULT_SECRET_PATH env then uses it", func(t *testing.T) {
+		t.Setenv(EnvVaultSecretPath, "env/path/to/secrets")
+		client := NewClient(Config{AppName: testAppName})
+
+		path := client.resolveSecretPath()
+
+		assert.Equal(t, "env/path/to/secrets", path)
+	})
+
+	t.Run("given argument and VAULT_SECRET_PATH env then argument takes precedence", func(t *testing.T) {
+		t.Setenv(EnvVaultSecretPath, "env/path/to/secrets")
+		client := NewClient(Config{AppName: testAppName})
+
+		path := client.resolveSecretPath("arg/path/to/secrets")
+
+		assert.Equal(t, "arg/path/to/secrets", path)
+	})
+
+	t.Run("given no override then uses default app name path", func(t *testing.T) {
+		client := NewClient(Config{AppName: testAppName})
+
+		path := client.resolveSecretPath()
+
+		assert.Equal(t, "secret/data/services/"+testAppName+"/config", path)
+	})
+
+	t.Run("given empty string argument then falls back to env then default", func(t *testing.T) {
+		client := NewClient(Config{AppName: testAppName})
+
+		path := client.resolveSecretPath("")
+
+		assert.Equal(t, "secret/data/services/"+testAppName+"/config", path)
+	})
+}

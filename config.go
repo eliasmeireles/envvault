@@ -61,6 +61,10 @@ const (
 
 	// EnvVaultToken is the environment variable for a direct Vault token.
 	EnvVaultToken = "VAULT_TOKEN"
+
+	// EnvVaultSecretPath is the environment variable for a custom Vault secret path,
+	// overriding the default path built from VAULT_APP_NAME.
+	EnvVaultSecretPath = "VAULT_SECRET_PATH"
 )
 
 // HomeVaultTokenPath returns the path to $HOME/.vault-token, or empty if HOME is not set.

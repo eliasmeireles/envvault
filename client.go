@@ -136,14 +136,20 @@ func (c *Client) authenticateKubernetes() error {
 
 // ResolveEnvs scans all current environment variables for those prefixed with "_".
 // For each one, it strips the prefix to get the secret key name and looks it up
-// in the Vault path secret/data/services/<app_name>/config.
+// in the resolved Vault secret path.
+//
+// The secret path is resolved with the following priority:
+//  1. The optional secretPath argument, if provided and non-empty.
+//  2. The VAULT_SECRET_PATH environment variable, if set.
+//  3. The default path: secret/data/services/<app_name>/config (requires VAULT_APP_NAME).
+//
 // Returns the number of resolved variables and any error encountered.
-func (c *Client) ResolveEnvs() (int, error) {
+func (c *Client) ResolveEnvs(secretPath ...string) (int, error) {
 	if c.vaultToken == "" {
 		return 0, fmt.Errorf(errNotAuthenticated)
 	}
 
-	path := fmt.Sprintf(secretPathFmt, c.config.AppName)
+	path := c.resolveSecretPath(secretPath...)
 	secrets, err := c.fetchSecrets(path)
 	if err != nil {
 		return 0, err
@@ -187,6 +193,20 @@ func (c *Client) ResolveEnvs() (int, error) {
 	}
 
 	return resolved, nil
+}
+
+// resolveSecretPath determines the Vault secret path using the following priority:
+//  1. The first element of override, if provided and non-empty.
+//  2. The VAULT_SECRET_PATH environment variable, if set.
+//  3. The default format: secret/data/services/<app_name>/config.
+func (c *Client) resolveSecretPath(override ...string) string {
+	if len(override) > 0 && override[0] != "" {
+		return override[0]
+	}
+	if envPath := os.Getenv(EnvVaultSecretPath); envPath != "" {
+		return envPath
+	}
+	return fmt.Sprintf(secretPathFmt, c.config.AppName)
 }
 
 // fetchSecrets retrieves the secret data from the given Vault path.
